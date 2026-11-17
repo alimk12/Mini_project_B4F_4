@@ -1,13 +1,16 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Allow } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsNotEmpty, IsString } from 'class-validator';
 
-// Owner: Esmaeel. STUB: replace @Allow() with the real validators and messages (API.md section 6).
 export class LoginDto {
   @ApiProperty({ example: 'lina@example.com' })
-  @Allow()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsNotEmpty()
+  @IsString()
   email: string;
 
   @ApiProperty({ example: 'secret123' })
-  @Allow()
+  @IsNotEmpty()
+  @IsString()
   password: string;
 }

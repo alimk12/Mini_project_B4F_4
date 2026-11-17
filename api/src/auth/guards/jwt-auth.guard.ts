@@ -1,20 +1,37 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { MSG_PLEASE_SIGN_IN } from '../../common/constants';
+import { JwtPayload } from '../jwt-payload.interface';
 
 /**
  * Owner: Esmaeel (Task 3, Part B).
- * STUB: replace with real implementation — verify the Bearer token with JwtService,
- * put the payload on request.user, 401 "Please sign in to continue." otherwise.
- * For now every request passes as a fake user, so all routes answer with stub data:
- * a token containing "instructor" acts as the instructor (id 2), anything else as a student (id 1).
+ * Verifies the Bearer token with JwtService, puts the payload on request.user,
+ * and throws 401 MSG_PLEASE_SIGN_IN otherwise.
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
+  constructor(private readonly jwtService: JwtService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest();
-    const isInstructor = String(req.headers.authorization ?? '').includes('instructor');
-    req.user = isInstructor
-      ? { sub: 2, email: 'instructor@b4f.local', role: 'INSTRUCTOR' }
-      : { sub: 1, email: 'lina@b4f.local', role: 'STUDENT' };
-    return true;
+    const authHeader = req.headers?.authorization;
+
+    if (!authHeader || typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
+      throw new UnauthorizedException(MSG_PLEASE_SIGN_IN);
+    }
+
+    const token = authHeader.slice(7).trim();
+    if (!token) {
+      throw new UnauthorizedException(MSG_PLEASE_SIGN_IN);
+    }
+
+    try {
+      const payload = await this.jwtService.verifyAsync<JwtPayload>(token);
+      req.user = payload;
+      return true;
+    } catch {
+      throw new UnauthorizedException(MSG_PLEASE_SIGN_IN);
+    }
   }
 }
+

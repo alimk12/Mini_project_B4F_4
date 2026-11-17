@@ -1,13 +1,36 @@
-import { CanActivate, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { Role } from '@prisma/client';
+import { MSG_FORBIDDEN } from '../../common/constants';
+import { ROLES_KEY } from '../decorators/roles.decorator';
 
 /**
  * Owner: Esmaeel (Task 3, Part B).
- * STUB: replace with real implementation — read @Roles() with Reflector,
- * 403 "You do not have permission to do this." when the role does not match.
+ * Reads @Roles() with Reflector, throws 403 MSG_FORBIDDEN
+ * when the user's role does not match.
  */
 @Injectable()
 export class RolesGuard implements CanActivate {
-  canActivate(): boolean {
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const requiredRoles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    if (!requiredRoles || requiredRoles.length === 0) {
+      return true;
+    }
+
+    const req = context.switchToHttp().getRequest();
+    const user = req.user;
+
+    if (!user || !user.role || !requiredRoles.includes(user.role)) {
+      throw new ForbiddenException(MSG_FORBIDDEN);
+    }
+
     return true;
   }
 }
+

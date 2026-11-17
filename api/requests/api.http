@@ -1,0 +1,369 @@
+### ==============================================================================
+### Bytes for Futures Assessment Platform — Complete API Endpoints Testing
+### File: api/requests/api.http
+### Format: VS Code REST Client (Install 'REST Client' extension by Huachao Mao)
+### Specification: docs/API.md (Section 17 Checklist)
+### ==============================================================================
+
+@baseUrl = http://localhost:3000/api
+@instructorEmail = instructor@b4f.local
+@instructorPassword = Instructor123
+@studentEmail = lina@b4f.local
+@studentPassword = Student123
+
+### ------------------------------------------------------------------------------
+### 1. AUTHENTICATION & ROLES (Section 6)
+### ------------------------------------------------------------------------------
+
+### 1.1 Register a new student account (201 Created)
+# @name registerStudent
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Sami Kabbani",
+  "email": "sami@b4f.local",
+  "password": "Password123"
+}
+
+### 1.2 Register duplicate email -> 409 Conflict
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Sami Duplicate",
+  "email": "sami@b4f.local",
+  "password": "Password123"
+}
+
+### 1.3 Register password too short (< 8 chars) -> 400 Bad Request
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Short Password User",
+  "email": "short@b4f.local",
+  "password": "short"
+}
+
+### 1.4 Register invalid email format -> 400 Bad Request
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Invalid Email User",
+  "email": "not-an-email",
+  "password": "Password123"
+}
+
+### 1.5 Register missing or blank full name -> 400 Bad Request
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "   ",
+  "email": "blankname@b4f.local",
+  "password": "Password123"
+}
+
+### 1.6 Login Instructor -> 200 OK (Store token)
+# @name loginInstructor
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{instructorEmail}}",
+  "password": "{{instructorPassword}}"
+}
+
+### Capture Instructor Token
+@instructorToken = {{loginInstructor.response.body.accessToken}}
+
+### 1.7 Login Student -> 200 OK (Store token)
+# @name loginStudent
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{studentEmail}}",
+  "password": "{{studentPassword}}"
+}
+
+### Capture Student Token
+@studentToken = {{loginStudent.response.body.accessToken}}
+
+### 1.8 Login with wrong password -> 401 Unauthorized
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{studentEmail}}",
+  "password": "WrongPassword123"
+}
+
+### 1.9 Login with unknown email -> 401 Unauthorized
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "unknown@b4f.local",
+  "password": "Password123"
+}
+
+### 1.10 Current user profile without token -> 401 Unauthorized
+GET {{baseUrl}}/auth/me
+
+### 1.11 Current user profile with valid student token -> 200 OK
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{studentToken}}
+
+### 1.12 Current user profile with valid instructor token -> 200 OK
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{instructorToken}}
+
+### 1.13 Student calls instructor route -> 403 Forbidden
+GET {{baseUrl}}/instructor/tests
+Authorization: Bearer {{studentToken}}
+
+
+### ------------------------------------------------------------------------------
+### 2. INSTRUCTOR TEST MANAGEMENT (Section 7)
+### ------------------------------------------------------------------------------
+
+### 2.1 List all instructor tests -> 200 OK
+# @name listInstructorTests
+GET {{baseUrl}}/instructor/tests
+Authorization: Bearer {{instructorToken}}
+
+### 2.2 Get specific test details -> 200 OK
+GET {{baseUrl}}/instructor/tests/1
+Authorization: Bearer {{instructorToken}}
+
+### 2.3 Add question with only 1 option (fails validation) -> 400 Bad Request
+POST {{baseUrl}}/instructor/tests/1/questions
+Authorization: Bearer {{instructorToken}}
+Content-Type: application/json
+
+{
+  "text": "What is 2 + 2?",
+  "options": [
+    { "text": "4", "isCorrect": true }
+  ]
+}
+
+### 2.4 Add valid MCQ question -> 201 Created
+POST {{baseUrl}}/instructor/tests/1/questions
+Authorization: Bearer {{instructorToken}}
+Content-Type: application/json
+
+{
+  "text": "Which number is even?",
+  "options": [
+    { "text": "3", "isCorrect": false },
+    { "text": "4", "isCorrect": true },
+    { "text": "7", "isCorrect": false },
+    { "text": "9", "isCorrect": false }
+  ]
+}
+
+### 2.5 Add problem to coding test (Test 3) -> 201 Created
+POST {{baseUrl}}/instructor/tests/3/problems
+Authorization: Bearer {{instructorToken}}
+Content-Type: application/json
+
+{
+  "title": "Multiply By Two",
+  "description": "Write a function multiplyByTwo(n) that returns n * 2.",
+  "functionName": "multiplyByTwo",
+  "points": 50,
+  "testCases": [
+    { "visibility": "SAMPLE", "args": [4], "expected": 8 },
+    { "visibility": "HIDDEN", "args": [0], "expected": 0 },
+    { "visibility": "HIDDEN", "args": [10], "expected": 20 },
+    { "visibility": "HIDDEN", "args": [-3], "expected": -6 }
+  ]
+}
+
+
+### ------------------------------------------------------------------------------
+### 3. STUDENT TESTS & ATTEMPT WORKFLOW (Sections 9, 10, 11)
+### ------------------------------------------------------------------------------
+
+### 3.1 List published tests available for student -> 200 OK
+GET {{baseUrl}}/student/tests
+Authorization: Bearer {{studentToken}}
+
+### 3.2 Get test card / intro -> 200 OK
+GET {{baseUrl}}/student/tests/1
+Authorization: Bearer {{studentToken}}
+
+### 3.3 Start attempt without accepting exam rules -> 400 Bad Request
+POST {{baseUrl}}/student/tests/1/attempts
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "acceptedRules": false
+}
+
+### 3.4 Start attempt with accepted exam rules -> 200 OK (Creates sessionKey)
+# @name startAttempt
+POST {{baseUrl}}/student/tests/1/attempts
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "acceptedRules": true
+}
+
+### Capture attempt ID and session key
+@attemptId = {{startAttempt.response.body.id}}
+@sessionKey = {{startAttempt.response.body.sessionKey}}
+
+### 3.5 Read student attempt with matching session key -> 200 OK
+GET {{baseUrl}}/student/attempts/{{attemptId}}
+Authorization: Bearer {{studentToken}}
+X-Attempt-Session: {{sessionKey}}
+
+### 3.6 Read student attempt with WRONG session key -> 409 Conflict
+GET {{baseUrl}}/student/attempts/{{attemptId}}
+Authorization: Bearer {{studentToken}}
+X-Attempt-Session: wrong-session-key-12345
+
+### 3.7 Autosave MCQ Answer -> 200 OK
+PUT {{baseUrl}}/student/attempts/{{attemptId}}/mcq-answers/1
+Authorization: Bearer {{studentToken}}
+X-Attempt-Session: {{sessionKey}}
+Content-Type: application/json
+
+{
+  "optionId": 1
+}
+
+
+### ------------------------------------------------------------------------------
+### 4. EXAM INTEGRITY MODULE (Section 19)
+### ------------------------------------------------------------------------------
+
+### 4.1 Send unknown violation type -> 400 Bad Request
+POST {{baseUrl}}/student/attempts/{{attemptId}}/violations
+Authorization: Bearer {{studentToken}}
+X-Attempt-Session: {{sessionKey}}
+Content-Type: application/json
+
+{
+  "type": "UNKNOWN_VIOLATION_TYPE"
+}
+
+### 4.2 Client attempts to send server-only NEW_SESSION -> 400 Bad Request
+POST {{baseUrl}}/student/attempts/{{attemptId}}/violations
+Authorization: Bearer {{studentToken}}
+X-Attempt-Session: {{sessionKey}}
+Content-Type: application/json
+
+{
+  "type": "NEW_SESSION"
+}
+
+### 4.3 Report violation with wrong session key -> 409 Conflict
+POST {{baseUrl}}/student/attempts/{{attemptId}}/violations
+Authorization: Bearer {{studentToken}}
+X-Attempt-Session: wrong-session-key-abcde
+Content-Type: application/json
+
+{
+  "type": "FULLSCREEN_EXIT"
+}
+
+### 4.4 Report 1st FOCUS violation (FULLSCREEN_EXIT) -> 200 OK (Warning 1 of 1)
+POST {{baseUrl}}/student/attempts/{{attemptId}}/violations
+Authorization: Bearer {{studentToken}}
+X-Attempt-Session: {{sessionKey}}
+Content-Type: application/json
+
+{
+  "type": "FULLSCREEN_EXIT"
+}
+
+### 4.5 Report 2nd violation immediately within 2 seconds (Deduplication -> counted: false)
+POST {{baseUrl}}/student/attempts/{{attemptId}}/violations
+Authorization: Bearer {{studentToken}}
+X-Attempt-Session: {{sessionKey}}
+Content-Type: application/json
+
+{
+  "type": "TAB_HIDDEN"
+}
+
+### 4.6 (Wait 2.5 seconds) Report 2nd counted FOCUS violation -> 200 OK (Terminated!)
+POST {{baseUrl}}/student/attempts/{{attemptId}}/violations
+Authorization: Bearer {{studentToken}}
+X-Attempt-Session: {{sessionKey}}
+Content-Type: application/json
+
+{
+  "type": "TAB_HIDDEN"
+}
+
+### 4.7 Report violation on already TERMINATED attempt -> 409 Conflict
+POST {{baseUrl}}/student/attempts/{{attemptId}}/violations
+Authorization: Bearer {{studentToken}}
+X-Attempt-Session: {{sessionKey}}
+Content-Type: application/json
+
+{
+  "type": "FULLSCREEN_EXIT"
+}
+
+
+### ------------------------------------------------------------------------------
+### 5. INSTRUCTOR ATTEMPTS LIST & DETAIL (Section 8)
+### ------------------------------------------------------------------------------
+
+### 5.1 List all attempts (newest startedAt first) -> 200 OK
+GET {{baseUrl}}/instructor/attempts
+Authorization: Bearer {{instructorToken}}
+
+### 5.2 Filter attempts by testId -> 200 OK
+GET {{baseUrl}}/instructor/attempts?testId=1
+Authorization: Bearer {{instructorToken}}
+
+### 5.3 Filter attempts by status=TERMINATED -> 200 OK
+GET {{baseUrl}}/instructor/attempts?status=TERMINATED
+Authorization: Bearer {{instructorToken}}
+
+### 5.4 Filter attempts by status=SUBMITTED -> 200 OK
+GET {{baseUrl}}/instructor/attempts?status=SUBMITTED
+Authorization: Bearer {{instructorToken}}
+
+### 5.5 Search attempts by student name (case-insensitive) -> 200 OK
+GET {{baseUrl}}/instructor/attempts?search=lina
+Authorization: Bearer {{instructorToken}}
+
+### 5.6 Invalid testId (negative number) -> 400 Bad Request
+GET {{baseUrl}}/instructor/attempts?testId=-5
+Authorization: Bearer {{instructorToken}}
+
+### 5.7 Invalid status value -> 400 Bad Request
+GET {{baseUrl}}/instructor/attempts?status=NOT_A_STATUS
+Authorization: Bearer {{instructorToken}}
+
+### 5.8 Get attempt detail with MCQ score and full violation log -> 200 OK
+GET {{baseUrl}}/instructor/attempts/{{attemptId}}
+Authorization: Bearer {{instructorToken}}
+
+### 5.9 Get non-existent attempt detail -> 404 Not Found
+GET {{baseUrl}}/instructor/attempts/999999
+Authorization: Bearer {{instructorToken}}
+
+
+### ------------------------------------------------------------------------------
+### 6. STUDENT RESULTS (Section 5.12 & Section 8)
+### ------------------------------------------------------------------------------
+
+### 6.1 Get student's own finished results list -> 200 OK
+GET {{baseUrl}}/student/results
+Authorization: Bearer {{studentToken}}
+
+### 6.2 Student results without token -> 401 Unauthorized
+GET {{baseUrl}}/student/results

@@ -1,17 +1,28 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Allow } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { MSG_BAD_STATUS, MSG_BAD_TEST_ID } from '../../common/constants';
 
-// Owner: Esmaeel. STUB: replace @Allow() with the real validators and messages (API.md section 15).
 export class AttemptsQueryDto {
   @ApiPropertyOptional({ example: 1 })
-  @Allow()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: MSG_BAD_TEST_ID })
+  @Min(1, { message: MSG_BAD_TEST_ID })
   testId?: number;
 
   @ApiPropertyOptional({ enum: ['IN_PROGRESS', 'SUBMITTED', 'EXPIRED', 'TERMINATED'] })
-  @Allow()
+  @IsOptional()
+  @IsIn(['IN_PROGRESS', 'SUBMITTED', 'EXPIRED', 'TERMINATED'], {
+    message: MSG_BAD_STATUS,
+  })
   status?: 'IN_PROGRESS' | 'SUBMITTED' | 'EXPIRED' | 'TERMINATED';
 
   @ApiPropertyOptional({ example: 'lina' })
-  @Allow()
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
   search?: string;
 }
+
+
